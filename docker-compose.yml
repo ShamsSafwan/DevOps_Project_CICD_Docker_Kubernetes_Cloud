@@ -105,8 +105,31 @@ services:
           memory: 512M
     networks:
       - monitoring
+
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: loki
+    command:
+      - -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./monitoring/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    networks:
+      - monitoring
 networks:
   monitoring:
     internal: true
 volumes:
   prometheus-data:
+  loki-data:
