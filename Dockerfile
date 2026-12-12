@@ -2,7 +2,7 @@
 
 # ---- Stage 1: build dependencies --------------------------------------------
 # Debian 12 + Python 3.11 so the wheels match the distroless runtime below.
-FROM python:3.11.11-slim-bookworm AS builder
+FROM python:3.11.11-slim-bookworm@sha256:081075da77b2b55c23c088251026fb69a7b2bf92471e491ff5fd75c192fd38e5 AS builder
 
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
@@ -11,7 +11,7 @@ COPY requirements.txt .
 RUN pip install --no-compile --target=/deps -r requirements.txt
 
 # ---- Stage 2: runtime ---------------------------------------------------------
-FROM gcr.io/distroless/python3-debian12:nonroot
+FROM gcr.io/distroless/python3-debian12:nonroot@sha256:7d1042ce588ab97019fe95c24ffca7bc5a82ccdac572511d5e09bda4435c89c5
 
 ARG APP_VERSION=dev
 ARG GIT_SHA=unknown
