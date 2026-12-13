@@ -13,6 +13,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ENVIRONMENT: ${ENVIRONMENT:-local}
       APP_VERSION: ${APP_VERSION:-0.1.0}
+      ENABLE_FAULT_INJECTION: ${ENABLE_FAULT_INJECTION:-false}
     healthcheck:
       test: ["CMD", "/usr/bin/python3", "-m", "app.healthcheck"]
       interval: 15s
