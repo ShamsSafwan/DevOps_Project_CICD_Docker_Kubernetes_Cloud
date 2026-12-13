@@ -1,0 +1,314 @@
+data.aws_vpc.default: Reading...
+data.aws_iam_policy_document.assume_ec2: Reading...
+aws_cloudwatch_log_group.app: Refreshing state... [id=/devops-task-staging]
+data.aws_iam_policy_document.assume_ec2: Read complete after 0s [id=2851119427]
+aws_iam_role.instance: Refreshing state... [id=devops-task-staging-instance]
+data.aws_iam_policy_document.instance: Reading...
+data.aws_iam_policy_document.instance: Read complete after 0s [id=1218361961]
+data.aws_vpc.default: Read complete after 0s [id=vpc-b9b71c9fc3d31d638]
+data.aws_subnets.default: Reading...
+aws_security_group.app: Refreshing state... [id=sg-200655578cd41fd1d]
+aws_iam_role_policy.instance: Refreshing state... [id=devops-task-staging-instance:devops-task-staging-instance]
+aws_iam_instance_profile.instance: Refreshing state... [id=devops-task-staging-instance]
+data.aws_subnets.default: Read complete after 0s [id=us-east-1]
+aws_instance.app: Refreshing state... [id=i-6c9a705b9d0a6fe33]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  - destroy
+
+Terraform will perform the following actions:
+
+  # aws_cloudwatch_log_group.app will be destroyed
+  - resource "aws_cloudwatch_log_group" "app" {
+      - arn               = "arn:aws:logs:us-east-1:000000000000:log-group:/devops-task-staging" -> null
+      - id                = "/devops-task-staging" -> null
+      - log_group_class   = "STANDARD" -> null
+      - name              = "/devops-task-staging" -> null
+      - retention_in_days = 7 -> null
+      - skip_destroy      = false -> null
+      - tags              = {} -> null
+      - tags_all          = {
+          - "Environment" = "staging"
+          - "ManagedBy"   = "terraform"
+          - "Project"     = "devops-task"
+        } -> null
+        # (2 unchanged attributes hidden)
+    }
+
+  # aws_iam_instance_profile.instance will be destroyed
+  - resource "aws_iam_instance_profile" "instance" {
+      - arn         = "arn:aws:iam::000000000000:instance-profile/devops-task-staging-instance" -> null
+      - create_date = "2026-12-13T17:49:50Z" -> null
+      - id          = "devops-task-staging-instance" -> null
+      - name        = "devops-task-staging-instance" -> null
+      - path        = "/" -> null
+      - role        = "devops-task-staging-instance" -> null
+      - tags        = {} -> null
+      - tags_all    = {
+          - "Environment" = "staging"
+          - "ManagedBy"   = "terraform"
+          - "Project"     = "devops-task"
+        } -> null
+      - unique_id   = "1z0c7723o4qvixivzywq" -> null
+        # (1 unchanged attribute hidden)
+    }
+
+  # aws_iam_role.instance will be destroyed
+  - resource "aws_iam_role" "instance" {
+      - arn                   = "arn:aws:iam::000000000000:role/devops-task-staging-instance" -> null
+      - assume_role_policy    = jsonencode(
+            {
+              - Statement = [
+                  - {
+                      - Action    = "sts:AssumeRole"
+                      - Effect    = "Allow"
+                      - Principal = {
+                          - Service = "ec2.amazonaws.com"
+                        }
+                    },
+                ]
+              - Version   = "2012-10-17"
+            }
+        ) -> null
+      - create_date           = "2026-12-13T17:49:50Z" -> null
+      - force_detach_policies = false -> null
+      - id                    = "devops-task-staging-instance" -> null
+      - managed_policy_arns   = [] -> null
+      - max_session_duration  = 3600 -> null
+      - name                  = "devops-task-staging-instance" -> null
+      - path                  = "/" -> null
+      - tags                  = {} -> null
+      - tags_all              = {
+          - "Environment" = "staging"
+          - "ManagedBy"   = "terraform"
+          - "Project"     = "devops-task"
+        } -> null
+      - unique_id             = "AROAQAAAAAAAJFDAPTCTG" -> null
+        # (3 unchanged attributes hidden)
+
+      - inline_policy {
+          - name   = "devops-task-staging-instance" -> null
+          - policy = jsonencode(
+                {
+                  - Statement = [
+                      - {
+                          - Action   = [
+                              - "logs:PutLogEvents",
+                              - "logs:CreateLogStream",
+                            ]
+                          - Effect   = "Allow"
+                          - Resource = "arn:aws:logs:us-east-1:000000000000:log-group:/devops-task-staging:*"
+                        },
+                      - {
+                          - Action   = [
+                              - "ssmmessages:OpenDataChannel",
+                              - "ssmmessages:OpenControlChannel",
+                              - "ssmmessages:CreateDataChannel",
+                              - "ssmmessages:CreateControlChannel",
+                              - "ssm:UpdateInstanceInformation",
+                              - "ec2messages:SendReply",
+                              - "ec2messages:GetMessages",
+                              - "ec2messages:GetEndpoint",
+                              - "ec2messages:FailMessage",
+                              - "ec2messages:DeleteMessage",
+                              - "ec2messages:AcknowledgeMessage",
+                            ]
+                          - Effect   = "Allow"
+                          - Resource = "*"
+                        },
+                    ]
+                  - Version   = "2012-10-17"
+                }
+            ) -> null
+        }
+    }
+
+  # aws_iam_role_policy.instance will be destroyed
+  - resource "aws_iam_role_policy" "instance" {
+      - id          = "devops-task-staging-instance:devops-task-staging-instance" -> null
+      - name        = "devops-task-staging-instance" -> null
+      - policy      = jsonencode(
+            {
+              - Statement = [
+                  - {
+                      - Action   = [
+                          - "logs:PutLogEvents",
+                          - "logs:CreateLogStream",
+                        ]
+                      - Effect   = "Allow"
+                      - Resource = "arn:aws:logs:us-east-1:000000000000:log-group:/devops-task-staging:*"
+                    },
+                  - {
+                      - Action   = [
+                          - "ssmmessages:OpenDataChannel",
+                          - "ssmmessages:OpenControlChannel",
+                          - "ssmmessages:CreateDataChannel",
+                          - "ssmmessages:CreateControlChannel",
+                          - "ssm:UpdateInstanceInformation",
+                          - "ec2messages:SendReply",
+                          - "ec2messages:GetMessages",
+                          - "ec2messages:GetEndpoint",
+                          - "ec2messages:FailMessage",
+                          - "ec2messages:DeleteMessage",
+                          - "ec2messages:AcknowledgeMessage",
+                        ]
+                      - Effect   = "Allow"
+                      - Resource = "*"
+                    },
+                ]
+              - Version   = "2012-10-17"
+            }
+        ) -> null
+      - role        = "devops-task-staging-instance" -> null
+        # (1 unchanged attribute hidden)
+    }
+
+  # aws_instance.app will be destroyed
+  - resource "aws_instance" "app" {
+      - ami                                  = "ami-03cf127a" -> null
+      - arn                                  = "arn:aws:ec2:us-east-1::instance/i-6c9a705b9d0a6fe33" -> null
+      - associate_public_ip_address          = true -> null
+      - availability_zone                    = "us-east-1a" -> null
+      - disable_api_stop                     = false -> null
+      - disable_api_termination              = false -> null
+      - ebs_optimized                        = false -> null
+      - get_password_data                    = false -> null
+      - hibernation                          = false -> null
+      - iam_instance_profile                 = "devops-task-staging-instance" -> null
+      - id                                   = "i-6c9a705b9d0a6fe33" -> null
+      - instance_initiated_shutdown_behavior = "stop" -> null
+      - instance_state                       = "running" -> null
+      - instance_type                        = "t3.micro" -> null
+      - ipv6_address_count                   = 0 -> null
+      - ipv6_addresses                       = [] -> null
+      - monitoring                           = false -> null
+      - placement_partition_number           = 0 -> null
+      - primary_network_interface_id         = "eni-8a4ed6ffec07282c0" -> null
+      - private_dns                          = "ip-172-31-0-4.ec2.internal" -> null
+      - private_ip                           = "172.31.0.4" -> null
+      - public_dns                           = "ec2-54-214-176-148.compute-1.amazonaws.com" -> null
+      - public_ip                            = "54.214.176.148" -> null
+      - secondary_private_ips                = [] -> null
+      - security_groups                      = [
+          - "devops-task-staging-app",
+        ] -> null
+      - source_dest_check                    = true -> null
+      - subnet_id                            = "subnet-f2c745909977da481" -> null
+      - tags                                 = {
+          - "Name" = "devops-task-staging"
+        } -> null
+      - tags_all                             = {
+          - "Environment" = "staging"
+          - "ManagedBy"   = "terraform"
+          - "Name"        = "devops-task-staging"
+          - "Project"     = "devops-task"
+        } -> null
+      - tenancy                              = "default" -> null
+      - user_data                            = "556517e4cee38044b7b538e959d1d7203a91c614" -> null
+      - user_data_replace_on_change          = true -> null
+      - vpc_security_group_ids               = [
+          - "sg-200655578cd41fd1d",
+        ] -> null
+        # (7 unchanged attributes hidden)
+
+      - credit_specification {
+          - cpu_credits = "standard" -> null
+        }
+
+      - metadata_options {
+          - http_endpoint               = "enabled" -> null
+          - http_protocol_ipv6          = "disabled" -> null
+          - http_put_response_hop_limit = 1 -> null
+          - http_tokens                 = "required" -> null
+          - instance_metadata_tags      = "disabled" -> null
+        }
+
+      - root_block_device {
+          - delete_on_termination = true -> null
+          - device_name           = "/dev/sda1" -> null
+          - encrypted             = true -> null
+          - iops                  = 3000 -> null
+          - kms_key_id            = "arn:aws:kms:us-east-1:000000000000:key/57ab78c0-0708-4b0b-974e-f375cde540b1" -> null
+          - tags                  = {} -> null
+          - tags_all              = {
+              - "Environment" = "staging"
+              - "ManagedBy"   = "terraform"
+              - "Project"     = "devops-task"
+            } -> null
+          - throughput            = 0 -> null
+          - volume_id             = "vol-a9f3e7e0862647a98" -> null
+          - volume_size           = 8 -> null
+          - volume_type           = "gp3" -> null
+        }
+    }
+
+  # aws_security_group.app will be destroyed
+  - resource "aws_security_group" "app" {
+      - arn                    = "arn:aws:ec2:us-east-1:000000000000:security-group/sg-200655578cd41fd1d" -> null
+      - description            = "App port only; no SSH (deploys go through SSM)" -> null
+      - egress                 = [
+          - {
+              - cidr_blocks      = [
+                  - "0.0.0.0/0",
+                ]
+              - description      = "All outbound (image pulls, CloudWatch, SSM)"
+              - from_port        = 0
+              - ipv6_cidr_blocks = []
+              - prefix_list_ids  = []
+              - protocol         = "-1"
+              - security_groups  = []
+              - self             = false
+              - to_port          = 0
+            },
+        ] -> null
+      - id                     = "sg-200655578cd41fd1d" -> null
+      - ingress                = [
+          - {
+              - cidr_blocks      = [
+                  - "0.0.0.0/0",
+                ]
+              - description      = "App"
+              - from_port        = 8080
+              - ipv6_cidr_blocks = []
+              - prefix_list_ids  = []
+              - protocol         = "tcp"
+              - security_groups  = []
+              - self             = false
+              - to_port          = 8080
+            },
+        ] -> null
+      - name                   = "devops-task-staging-app" -> null
+      - owner_id               = "000000000000" -> null
+      - revoke_rules_on_delete = false -> null
+      - tags                   = {} -> null
+      - tags_all               = {
+          - "Environment" = "staging"
+          - "ManagedBy"   = "terraform"
+          - "Project"     = "devops-task"
+        } -> null
+      - vpc_id                 = "vpc-b9b71c9fc3d31d638" -> null
+        # (1 unchanged attribute hidden)
+    }
+
+Plan: 0 to add, 0 to change, 6 to destroy.
+
+Changes to Outputs:
+  - instance_id = "i-6c9a705b9d0a6fe33" -> null
+  - log_group   = "/devops-task-staging" -> null
+  - public_ip   = "54.214.176.148" -> null
+aws_iam_role_policy.instance: Destroying... [id=devops-task-staging-instance:devops-task-staging-instance]
+aws_instance.app: Destroying... [id=i-6c9a705b9d0a6fe33]
+aws_iam_role_policy.instance: Destruction complete after 0s
+aws_instance.app: Still destroying... [id=i-6c9a705b9d0a6fe33, 00m10s elapsed]
+aws_instance.app: Destruction complete after 10s
+aws_iam_instance_profile.instance: Destroying... [id=devops-task-staging-instance]
+aws_cloudwatch_log_group.app: Destroying... [id=/devops-task-staging]
+aws_security_group.app: Destroying... [id=sg-200655578cd41fd1d]
+aws_cloudwatch_log_group.app: Destruction complete after 0s
+aws_iam_instance_profile.instance: Destruction complete after 0s
+aws_iam_role.instance: Destroying... [id=devops-task-staging-instance]
+aws_security_group.app: Destruction complete after 0s
+aws_iam_role.instance: Destruction complete after 0s
+
+Destroy complete! Resources: 6 destroyed.
