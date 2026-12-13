@@ -21,7 +21,7 @@ spec:
         app.kubernetes.io/name: devops-task
     spec:
       automountServiceAccountToken: false   # the app never talks to the API server
-      terminationGracePeriodSeconds: 30     # > uvicorn's 10s graceful shutdown
+      terminationGracePeriodSeconds: 30     # > preStop 5s + uvicorn's 10s graceful shutdown
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -69,6 +69,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5   # keep serving while endpoints update, then SIGTERM
           volumeMounts:
             - name: tmp
               mountPath: /tmp
