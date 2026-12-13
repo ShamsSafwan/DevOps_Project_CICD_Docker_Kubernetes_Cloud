@@ -1,9 +1,11 @@
+import dataclasses
 import json
 import logging
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app import main as app_main
 from app.logging_config import JsonFormatter
 from app.main import app
 from app.metrics import ERRORS
@@ -11,9 +13,9 @@ from app.metrics import ERRORS
 client = TestClient(app, raise_server_exceptions=False)
 
 
-@app.get("/_boom")
-def _boom():  # test-only route to produce a 5xx
-    raise RuntimeError("boom")
+def _set_fault_injection(monkeypatch, enabled):
+    patched = dataclasses.replace(app_main.settings, fault_injection=enabled)
+    monkeypatch.setattr(app_main, "settings", patched)
 
 
 def test_root_returns_expected_payload():
@@ -40,10 +42,16 @@ def test_metrics_exposes_required_series():
     assert 'path="/"' in text
 
 
-def test_error_counter_increments_on_5xx():
-    before = ERRORS.labels("GET", "/_boom")._value.get()
-    assert client.get("/_boom").status_code == 500
-    assert ERRORS.labels("GET", "/_boom")._value.get() == before + 1
+def test_fault_injection_is_off_by_default(monkeypatch):
+    _set_fault_injection(monkeypatch, False)
+    assert client.get("/debug/error").status_code == 404
+
+
+def test_error_counter_increments_on_5xx(monkeypatch):
+    _set_fault_injection(monkeypatch, True)
+    before = ERRORS.labels("GET", "/debug/error")._value.get()
+    assert client.get("/debug/error").status_code == 500
+    assert ERRORS.labels("GET", "/debug/error")._value.get() == before + 1
 
 
 def test_unknown_path_does_not_create_unbounded_labels():
