@@ -11,3 +11,4 @@ coverage.xml
 .terraform/
 health_log.txt
 .vscode/settings.json
+health_log.txt.*
