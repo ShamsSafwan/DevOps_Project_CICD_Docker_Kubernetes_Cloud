@@ -94,6 +94,7 @@ services:
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+      - ./monitoring/prometheus/rules:/etc/prometheus/rules:ro
     restart: unless-stopped
     read_only: true
     security_opt:
