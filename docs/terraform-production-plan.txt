@@ -1,0 +1,19 @@
+data.aws_vpc.default: Reading...
+data.aws_iam_policy_document.assume_ec2: Reading...
+aws_cloudwatch_log_group.app: Refreshing state... [id=/devops-task-production]
+data.aws_iam_policy_document.assume_ec2: Read complete after 0s [id=2851119427]
+aws_iam_role.instance: Refreshing state... [id=devops-task-production-instance]
+data.aws_iam_policy_document.instance: Reading...
+data.aws_iam_policy_document.instance: Read complete after 0s [id=3660841882]
+data.aws_vpc.default: Read complete after 0s [id=vpc-b9b71c9fc3d31d638]
+data.aws_subnets.default: Reading...
+aws_security_group.app: Refreshing state... [id=sg-e41ecf658c6ca73d0]
+aws_iam_role_policy.instance: Refreshing state... [id=devops-task-production-instance:devops-task-production-instance]
+aws_iam_instance_profile.instance: Refreshing state... [id=devops-task-production-instance]
+data.aws_subnets.default: Read complete after 0s [id=us-east-1]
+aws_instance.app: Refreshing state... [id=i-671761f0e85e1deae]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
