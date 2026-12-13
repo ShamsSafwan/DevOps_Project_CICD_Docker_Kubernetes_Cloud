@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+docker run -d --name devops-task --restart unless-stopped \
+  -p 8080:8080 \
+  -e ENVIRONMENT=${environment} \
+  -e APP_VERSION=${app_version} \
+  --log-driver awslogs \
+  --log-opt awslogs-region=${region} \
+  --log-opt awslogs-group=${log_group} \
+  --log-opt awslogs-stream=app \
+  ${image}
