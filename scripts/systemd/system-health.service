@@ -1,0 +1,23 @@
+[Unit]
+Description=System health check (CPU, memory, disk, load)
+Documentation=https://github.com/ShamsSafwan/DevOps_Project_CICD_Docker_Kubernetes_Cloud
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/system_health.sh --log-file /var/log/system_health/health_log.txt
+# Exit 1 (warning) and 2 (critical) are health RESULTS, not job failures.
+# The unit only counts as failed on exit 3 (usage/internal error) or a crash.
+SuccessExitStatus=1 2
+
+# Run unprivileged with a transient user; systemd creates /var/log/system_health for it.
+DynamicUser=yes
+LogsDirectory=system_health
+
+# Hardening: the script only reads /proc and the disk table, and writes its log.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=none
