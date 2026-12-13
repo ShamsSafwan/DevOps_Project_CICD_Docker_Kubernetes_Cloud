@@ -11,6 +11,7 @@ class Settings:
     log_level: str
     environment: str
     version: str
+    fault_injection: bool
 
 
 def load_settings() -> Settings:
@@ -22,4 +23,6 @@ def load_settings() -> Settings:
         log_level=log_level,
         environment=os.environ.get("ENVIRONMENT", "local"),
         version=os.environ.get("APP_VERSION", "dev"),
+        fault_injection=os.environ.get("ENABLE_FAULT_INJECTION", "false").lower()
+        in {"1", "true", "yes"},
     )

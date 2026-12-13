@@ -1,0 +1,97 @@
+rule_files:
+  - ../rules/alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # App down for 5 minutes -> fires (1m 'for' satisfied)
+  - interval: 1m
+    input_series:
+      - series: 'up{job="app", instance="app:8080"}'
+        values: '1 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: AppDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: AppDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: app
+              instance: "app:8080"
+            exp_annotations:
+              summary: "App instance app:8080 is down"
+              description: "Prometheus has failed to scrape app:8080 for more than 1 minute."
+
+  # 10% of requests fail for 15 minutes -> fires
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="app", method="GET", path="/", status="200"}'
+        values: '0+54x20'
+      - series: 'http_requests_total{job="app", method="GET", path="/", status="500"}'
+        values: '0+6x20'
+      - series: 'http_request_errors_total{job="app", method="GET", path="/"}'
+        values: '0+6x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AppHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "More than 5% of requests are failing with 5xx"
+              description: "5xx ratio is 10% over the last 5 minutes."
+
+  # 1% errors -> must NOT fire
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="app", method="GET", path="/", status="200"}'
+        values: '0+99x20'
+      - series: 'http_request_errors_total{job="app", method="GET", path="/"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AppHighErrorRate
+        exp_alerts: []
+
+  # Disk at 90% for 20 minutes -> fires after 15m 'for'
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{job="node-exporter", mountpoint="/", fstype="ext4"}'
+        values: '10000+0x30'
+      - series: 'node_filesystem_size_bytes{job="node-exporter", mountpoint="/", fstype="ext4"}'
+        values: '100000+0x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostDiskUsageHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HostDiskUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node-exporter
+              mountpoint: "/"
+              fstype: ext4
+            exp_annotations:
+              summary: "Disk usage above 80% on /"
+              description: "/ is 90.0% full."
+
+  # Container at 90% of its limit for 10 minutes -> fires
+  - interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="devops-task", container_label_com_docker_compose_project="devops-task"}'
+        values: '120000000+0x15'
+      - series: 'container_spec_memory_limit_bytes{name="devops-task", container_label_com_docker_compose_project="devops-task"}'
+        values: '134217728+0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ContainerMemoryNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: devops-task
+            exp_annotations:
+              summary: "Container devops-task is using over 85% of its memory limit"
+              description: "devops-task is at 89.41% of its memory limit (OOM-kill risk)."

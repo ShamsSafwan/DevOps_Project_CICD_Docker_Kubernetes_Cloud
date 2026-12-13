@@ -2,7 +2,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from .config import load_settings
@@ -81,3 +81,11 @@ def health():
 @app.get("/metrics")
 def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
+@app.get("/debug/error", include_in_schema=False)
+def debug_error():
+    """Deliberate 500 to demo alerts and incident investigation. Disabled unless opted in."""
+    if not settings.fault_injection:
+        raise HTTPException(status_code=404)
+    raise RuntimeError("fault injection: deliberate error")

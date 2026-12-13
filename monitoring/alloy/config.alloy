@@ -1,0 +1,67 @@
+// 1. Discover containers via the Docker API
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+// 2. Keep only this stack's containers and set low-cardinality labels
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "devops-task"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+// 3. Tail the logs of those containers
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  forward_to = [loki.process.app.receiver]
+}
+
+// 4. Parse the app's JSON logs; other services pass through untouched
+loki.process "app" {
+  forward_to = [loki.write.loki.receiver]
+
+  stage.match {
+    selector = "{service=\"app\"}"
+
+    stage.json {
+      expressions = {
+        level  = "level",
+        path   = "path",
+        method = "method",
+        status = "status",
+      }
+    }
+
+    // Only `level` becomes an index label (5 possible values).
+    stage.labels {
+      values = { level = "" }
+    }
+
+    // Searchable and filterable, but NOT part of the stream index.
+    stage.structured_metadata {
+      values = { path = "", method = "", status = "" }
+    }
+  }
+}
+
+// 5. Ship to Loki
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
