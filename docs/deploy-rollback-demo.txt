@@ -1,0 +1,25 @@
+### 1. first deploy of 0.1.0
+06:59:11 deploy: current image: none; deploying: devops-task:0.1.0
+06:59:14 deploy: smoke test passed; devops-task:0.1.0 is live
+exit=0
+{"message":"Hello from DevOps Task!","status":"running","version":"0.1.0"}
+### 2. update to 0.2.0
+06:59:14 deploy: current image: devops-task:0.1.0; deploying: devops-task:0.2.0
+06:59:16 deploy: smoke test passed; devops-task:0.2.0 is live
+exit=0
+{"message":"Hello from DevOps Task!","status":"running","version":"0.2.0"}
+### 3. bad release (never answers /health): must roll back
+06:59:17 deploy: current image: devops-task:0.2.0; deploying: busybox:1.36
+Unable to find image 'busybox:1.36' locally
+1.36: Pulling from library/busybox
+034d6572bf28: Pulling fs layer
+034d6572bf28: Download complete
+5108bc06b83a: Download complete
+034d6572bf28: Pull complete
+Digest: sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+Status: Downloaded newer image for busybox:1.36
+06:59:27 deploy: smoke test FAILED for busybox:1.36
+06:59:27 deploy: rolling back to devops-task:0.2.0
+06:59:29 deploy: rollback succeeded; devops-task:0.2.0 is live
+exit=1
+{"message":"Hello from DevOps Task!","status":"running","version":"0.2.0"}
