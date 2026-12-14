@@ -446,3 +446,22 @@ in small steps on feature branches. Several things only worked after I debugged 
 it: cAdvisor not seeing containers on Docker 29, LocalStack rejecting a made-up AMI and a root volume
 without a size, a Prometheus query that returned no data, and the image not found on the cluster
 nodes.
+
+
+## Dashboard screenshots
+
+**Application**, during a fault-injected error spike, and the error logs with the traceback:
+
+![Application dashboard during an error spike](docs/screenshots/application-error-spike.png)
+![Error logs with traceback](docs/screenshots/application-error-logs.png)
+
+**Host:**
+
+![Host dashboard](docs/screenshots/host.png)
+
+**Containers**, with memory relative to the limit:
+
+![Containers dashboard](docs/screenshots/containers.png)
+
+**System resource usage**
+![Resource dashboard](docs/screenshots/disk_and_network.png)
