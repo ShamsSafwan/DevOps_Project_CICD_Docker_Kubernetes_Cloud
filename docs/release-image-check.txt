@@ -1,0 +1,11 @@
+Name:      ghcr.io/shamssafwan/devops-task:0.1.1
+  Name:        ghcr.io/shamssafwan/devops-task:0.1.1@sha256:fe4a6f1bcccc10a73eab4437b950025d3bcbd1e7527a874dc8e9470c57e14622
+  Platform:    linux/amd64
+  Name:        ghcr.io/shamssafwan/devops-task:0.1.1@sha256:62f21b3f7d013dbbce69b0ceebbb214ac54909e3b57f233134b2c73fe879cd2d
+  Platform:    linux/arm64
+  Name:        ghcr.io/shamssafwan/devops-task:0.1.1@sha256:7b534d35f3e5827455dac1c3257613a605e562515c104a8326065f0736e08ead
+  Platform:    unknown/unknown
+  Name:        ghcr.io/shamssafwan/devops-task:0.1.1@sha256:0464347b9aa03d2331e8629b2d8fe842e979d0e8b400eea3374a615c6cc1b460
+  Platform:    unknown/unknown
+
+{"message":"Hello from DevOps Task!","status":"running","version":"0.1.1"}
