@@ -330,3 +330,119 @@ releases, so the stack uses v0.55.1.
 docker run --rm --entrypoint promtool -v "$PWD/monitoring/prometheus:/p:ro" \
   quay.io/prometheus/prometheus:v2.55.1 test rules /p/tests/alerts_test.yml
 ```
+
+
+## Design decisions
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Base image | **Distroless** (`python3-debian12:nonroot`), pinned by digest, multi-stage build | No shell or package manager, so a smaller attack surface and fewer CVEs; the cost is that you cannot `docker exec` a shell, which is why the healthcheck is a small Python module. Alpine would be smaller on paper but uses musl, which can break Python wheels |
+| Image size | **95.5 MB on disk, 23 MB compressed** | Runtime plus FastAPI, uvicorn and prometheus-client; build tools stay in the builder stage |
+| Where it runs | **EC2** for the cloud target | One small service does not justify an orchestrator. ECS/Fargate would remove host management; EKS costs about $73 a month for the control plane alone. Kubernetes is demonstrated on a local cluster instead |
+| Deploying to EC2 | **SSM, not SSH** | No inbound port 22 and no SSH keys; the deploy role can only run one command on one instance |
+| Image tags | `0.1.<run number>` (major.minor from the `VERSION` file) and `sha-<commit>` | Every image is traceable to a commit and nothing relies on `latest`; deploys use the immutable version tag |
+| Secrets | No static credentials anywhere | GHCR uses the built-in `GITHUB_TOKEN`, AWS uses GitHub OIDC, Grafana's password comes from `.env`, the Kubernetes Secret is created out-of-band |
+| Terraform state | S3 with native locking (`use_lockfile`), one state key per environment | No DynamoDB table to manage; staging and production share code and differ only in tfvars |
+| Log labels | `service`, `container`, `level` only | See "Logs and label choices": low cardinality keeps Loki fast |
+| Debug endpoint | `/debug/error` returns 500, **disabled unless `ENABLE_FAULT_INJECTION=true`** | Makes alerts and the incident walkthrough reproducible without a fake-crash route in normal operation |
+| Metrics label `path` | Route template, not the raw URL | Bounded cardinality |
+
+## Deployment and rollback strategy
+
+1. **Before merge:** every pull request must pass lint, tests (80% coverage gate), hadolint,
+   shellcheck, the alert-rule tests and a Trivy scan that fails on CRITICAL findings. Making these
+   required status checks with branch protection is the recommended repository setting.
+2. **On merge to `main`:** the release workflow builds a multi-arch image once, tags it with a
+   version and a commit SHA, and pushes it to GHCR. The same immutable image is what gets deployed.
+3. **Deploy:** the `deploy` job (GitHub environment `staging`) assumes the AWS role through OIDC and
+   runs `scripts/deploy.sh` on the instance through SSM. The script starts the new image, smoke-tests
+   `/health`, and **restores the previous image automatically** if the check fails. The job then
+   fails, so a rolled-back release is visible in the pipeline.
+4. **Manual rollback:** run `deploy.sh` with the previous version tag (any earlier tag is still in
+   GHCR), or re-run an earlier workflow run. On Kubernetes, `kubectl rollout undo` restores the
+   previous ReplicaSet.
+5. **Promotion to production:** the same image would be promoted through a `production` GitHub
+   environment with required reviewers. The workflow currently deploys only to `staging`.
+
+Limits: on a single EC2 instance the container is replaced in place, so there is a short gap during a
+deploy. The Kubernetes path has no gap (`maxUnavailable: 0`, readiness probes, `preStop` sleep).
+
+## Security considerations
+
+- **Secrets.** Nothing sensitive is committed. Short-lived credentials only: OIDC for AWS, the
+  workflow token for GHCR. Application secrets would go through the Kubernetes Secret or AWS Secrets
+  Manager (see the EKS notes).
+- **Image scanning.** Trivy runs on every pull request and fails the build on fixable CRITICAL
+  vulnerabilities. Unfixed findings are ignored on purpose, because they cannot be acted on.
+- **Supply chain.** Third-party actions are pinned to full commit SHAs (a tag can be moved, and a
+  popular scanner action was compromised this way in 2026), and base images are pinned by digest.
+- **IAM.** The instance role can only write to its own log group and talk to SSM. The GitHub deploy
+  role can only run one SSM document on one instance, and trusts only this repository's
+  environment-scoped OIDC token. No static access keys exist.
+- **Network exposure.** The security group allows only port 8080, with no SSH. IMDSv2 is required and
+  the root volume is encrypted. Locally, only Grafana is published, on localhost.
+- **Container hardening.** Non-root user, read-only root filesystem, all capabilities dropped,
+  no privilege escalation, default seccomp profile (Kubernetes), no service-account token mounted.
+- **Known gaps.** The security group's CIDR defaults to `0.0.0.0/0` (the `allowed_cidr` variable
+  restricts it); there is no TLS or authentication in front of the app; Alloy mounts the Docker
+  socket; images are not signed and no SBOM is produced.
+
+## Production on EKS
+
+The local Kubernetes setup would change like this:
+
+- **Ingress:** the AWS Load Balancer Controller provisions an ALB with an ACM certificate (TLS),
+  replacing the port-forward.
+- **Secrets:** External Secrets Operator or the Secrets Store CSI driver sync values from AWS Secrets
+  Manager, so no secret passes through manifests or CI.
+- **Node autoscaling:** Karpenter or the Cluster Autoscaler adds nodes when pods cannot be
+  scheduled; the HPA keeps scaling pods on CPU.
+- **IAM:** IAM Roles for Service Accounts (or EKS Pod Identity) give each workload its own
+  least-privilege role instead of node-wide permissions.
+- **Images and platform:** images come from ECR or GHCR; Terraform provisions the VPC and cluster
+  across three availability zones; add PodDisruptionBudgets and topology spread constraints.
+- **Delivery and monitoring:** a GitOps tool (Argo CD) applies the manifests, and the
+  kube-prometheus-stack chart or Amazon Managed Prometheus and Grafana replace the compose stack.
+
+## Rough monthly AWS cost (production, one instance, us-east-1, on-demand)
+
+| Item | Approx. per month | Basis |
+|---|---|---|
+| EC2 `t3.small` | $15.18 | AWS price list, $0.0208 per hour |
+| Public IPv4 address | about $3.65 | $0.005 per hour |
+| EBS gp3, 8 GB | about $0.65 | $0.08 per GB-month |
+| CloudWatch Logs | under $1 | about $0.50 per GB ingested; 30-day retention on small logs |
+| S3 state, IAM, SSM, OIDC | about $0 | negligible at this scale |
+| **Total** | **about $20** | |
+
+Staging on a `t3.micro` ($7.59) comes to roughly $12. Not included: a load balancer (about $16 to
+$22 more), a second instance for high availability, and data transfer beyond the monthly free
+allowance. EKS would add about $73 a month for the control plane plus the worker nodes. Only the
+EC2 rates were checked against AWS's price list; the other figures are approximate. Use the AWS
+Pricing Calculator for a quote.
+
+## What I would improve with more time
+
+- Run the deploy job against a real AWS account and keep the workflow logs as evidence.
+- Alertmanager routing to Slack or Discord, and alerts from `system_health.sh` to a webhook.
+- Sign images (Cosign) and publish an SBOM from the pipeline.
+- Dependabot or Renovate for pinned actions, base-image digests and a dependency lock file
+  (`pip-tools` or `uv`) for fully reproducible builds.
+- Terraform checks in CI (`fmt`, `validate`, `tflint`, `checkov`) and a `plan` comment on pull requests.
+- High availability: two instances behind an ALB in an Auto Scaling Group, with rolling or
+  blue/green deploys and no gap.
+- TLS and authentication in front of the app, and a restricted `allowed_cidr`.
+- Replace the `@app.middleware("http")` metrics middleware with a pure ASGI one, which also gives
+  much shorter error tracebacks.
+- Validate Kubernetes manifests in CI (`kubeconform`), package them as a Helm chart with staging and
+  production values, and run the monitoring stack on the cluster.
+- Distributed tracing with OpenTelemetry and Tempo.
+
+## How I used AI tools
+
+I used Claude (Anthropic) as a step-by-step pairing assistant. It proposed designs and drafted the
+code and configuration; I created every file by hand, ran everything on my own machine, and committed
+in small steps on feature branches. Several things only worked after I debugged real failures with
+it: cAdvisor not seeing containers on Docker 29, LocalStack rejecting a made-up AMI and a root volume
+without a size, a Prometheus query that returned no data, and the image not found on the cluster
+nodes.
