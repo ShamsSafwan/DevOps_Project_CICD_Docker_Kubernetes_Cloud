@@ -87,3 +87,246 @@ The app has an opt-in endpoint that returns 500 on purpose. It is off by default
 docker compose up -d app
 for i in $(seq 1 200); do curl -s -o /dev/null localhost:8080/debug/error; sleep 0.5; done
 ```
+
+## Health script
+
+`scripts/system_health.sh` collects CPU, memory, disk (every mounted filesystem), load average and
+the top 5 processes by memory, appends a timestamped entry to a log file, and warns when a threshold
+is exceeded. It passes `shellcheck` and uses `set -euo pipefail`.
+
+```bash
+scripts/system_health.sh --help
+scripts/system_health.sh                          # text report, appended to scripts/health_log.txt
+scripts/system_health.sh --json --no-log          # one JSON object on stdout
+scripts/system_health.sh --cpu 90 --mem 85 --disk 80
+echo $?                                           # 0 healthy, 1 warning, 2 critical, 3 usage error
+```
+
+The log rotates at 1 MB and keeps 5 old files. To run it every 5 minutes, use either a systemd
+timer or the cron entry:
+
+```bash
+sudo install -m 0755 scripts/system_health.sh /usr/local/bin/system_health.sh
+sudo cp scripts/systemd/system-health.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now system-health.timer
+# or: sudo cp scripts/cron/system-health /etc/cron.d/system-health
+```
+
+## Terraform
+
+The code in `terraform/` provisions one EC2 instance (default VPC) with a security group exposing
+only port 8080, an instance profile limited to writing one CloudWatch log group and the SSM agent
+permissions, user data that installs Docker and runs the container, a CloudWatch log group with a
+retention period, and a GitHub OIDC deploy role. State lives in S3 with native locking. One code
+base serves both environments: `environments/staging.tfvars` and `environments/production.tfvars`,
+each with its own state key.
+
+It was tested against [LocalStack](https://github.com/localstack/localstack) (pinned to the last
+release that needs no account), so no AWS account is required. Prerequisites: Docker and
+Terraform 1.10 or newer.
+
+```bash
+docker compose -f terraform/localstack/docker-compose.yml up -d
+curl -s -X PUT localhost:4566/devops-task-tfstate        # create the state bucket
+
+cd terraform
+terraform init -backend-config=backend-localstack.hcl -backend-config="key=staging/terraform.tfstate"
+terraform plan  -var-file=environments/staging.tfvars
+terraform apply -var-file=environments/staging.tfvars
+terraform output
+terraform destroy -var-file=environments/staging.tfvars
+```
+
+For production, re-run `init -reconfigure` with `key=production/terraform.tfstate` and use
+`production.tfvars`. Apply staging first: it creates the account-wide OIDC provider that production
+looks up. LocalStack keeps data in memory, so after a restart recreate the bucket and re-apply.
+
+On real AWS, drop `use_localstack` and `ami_id` from the tfvars (the code then looks up the latest
+Amazon Linux 2023) and point the backend config at a real bucket.
+
+Evidence: `docs/terraform-staging-*.txt`, `docs/terraform-production-*.txt` (plan, apply, destroy)
+and `docs/terraform-oidc-*.txt`.
+
+## Kubernetes
+
+Manifests are in `k8s/` (Kustomize): namespace, ConfigMap, Deployment (2 replicas, rolling update
+with `maxUnavailable: 0`, liveness and readiness probes on `/health`, CPU and memory requests and
+limits, non-root user, read-only root filesystem, dropped capabilities), Service and a CPU-based
+HorizontalPodAutoscaler. Access is by port-forward. The cluster used is a 4-node kubeadm cluster.
+
+```bash
+# the image must exist on every node (local build shown; see the note below for GHCR)
+docker save --platform linux/amd64 devops-task:0.1.0 -o /tmp/devops-task-0.1.0.tar
+sudo ctr -n k8s.io images import /tmp/devops-task-0.1.0.tar          # on each node
+
+kubectl apply -k k8s/
+kubectl -n devops-task rollout status deployment/devops-task
+kubectl -n devops-task port-forward svc/devops-task 8081:80          # then: curl localhost:8081/
+```
+
+To use the published image instead of importing one, run
+`kubectl -n devops-task set image deployment/devops-task app=ghcr.io/shamssafwan/devops-task:0.1.1`
+after the apply.
+
+The HPA needs metrics-server (with `--kubelet-insecure-tls` on a kubeadm cluster).
+
+**Secrets.** The Deployment reads an optional Secret, `devops-task-secrets`. No secret value is in
+the repository: `k8s/secret.example.yaml` is a template that is not part of the kustomization, and
+the real Secret is created at deploy time:
+
+```bash
+kubectl -n devops-task create secret generic devops-task-secrets --from-literal=API_TOKEN="$(openssl rand -hex 16)"
+```
+
+The app has no real secrets yet, so this shows the mechanism rather than carrying sensitive data.
+
+**Rolling update and rollback** (commands and output in `docs/k8s-rollout-demo.txt`):
+
+```bash
+kubectl -n devops-task set image deployment/devops-task app=devops-task:0.2.0
+kubectl -n devops-task rollout status deployment/devops-task
+kubectl -n devops-task rollout undo deployment/devops-task
+```
+
+A request loop inside the cluster ran during both and returned no failures. A `preStop` sleep keeps
+a terminating pod serving while endpoints update.
+
+## CI/CD
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `pr.yml` | pull request to `main` | `ruff`, `pytest` with an 80% coverage gate, hadolint, shellcheck, `promtool` rule lint and tests, image build and Trivy scan that **fails on CRITICAL** |
+| `release.yml` | push to `main` | multi-arch build (amd64 and arm64) with layer caching, tags `0.1.<run>` and `sha-<short>`, push to GHCR, then deploy |
+
+All third-party actions are pinned to a full commit SHA.
+
+The release image is `ghcr.io/shamssafwan/devops-task` (public package). Check run:
+`docs/release-image-check.txt`. Workflow runs: see the repository's
+[Actions tab](https://github.com/ShamsSafwan/DevOps_Project_CICD_Docker_Kubernetes_Cloud/actions).
+
+**Secrets and variables.** No secret is stored. Pushing to GHCR uses the built-in `GITHUB_TOKEN`.
+The deploy job assumes an AWS role through GitHub OIDC (short-lived credentials) and runs only
+when these repository variables exist:
+
+| Variable | Value |
+|---|---|
+| `DEPLOY_ENABLED` | `true` |
+| `AWS_ROLE_ARN` | the `github_deploy_role_arn` Terraform output |
+| `AWS_REGION` | for example `us-east-1` |
+
+The job uses the GitHub environment `staging`; the role only trusts tokens from this repository and
+that environment.
+
+**Deploy and rollback.** The deploy job sends `scripts/deploy.sh` to the instance through SSM. The
+script pulls the image, starts it, smoke-tests `/health`, and restores the previous image if the
+test fails (exit code 1). The deploy job is written but was not run against real AWS, because the
+infrastructure was applied to LocalStack, which does not run instances. The script itself was run
+on real Docker, with a good update and a deliberately bad release that rolled back:
+`docs/deploy-rollback-demo.txt`.
+
+## Observability
+
+| Component | Version | Role | Retention / notes |
+|---|---|---|---|
+| Prometheus | v2.55.1 | scrapes the app, Node Exporter, cAdvisor every 15s; evaluates alert rules | 7 days or 2 GB, whichever comes first |
+| Loki | 3.3.2 | log store | 7 days, enforced by the compactor |
+| Grafana Alloy | v1.5.1 | discovers containers through the Docker API, parses JSON logs, ships to Loki | read positions kept in a volume |
+| Grafana | 11.4.0 | dashboards on Prometheus and Loki | datasources and dashboards provisioned from files |
+| Node Exporter | v1.8.2 | host CPU, memory, disk, network, load | |
+| cAdvisor | v0.55.1 | per-container CPU and memory | |
+
+All images are pinned to exact versions. Loki's `retention_period` does nothing on its own: the
+compactor (`retention_enabled: true`) is what deletes old data.
+
+### Metrics
+
+The app exposes `http_requests_total` (method, path, status), `http_request_errors_total` (5xx only)
+and the `http_request_duration_seconds` histogram. The `path` label is the **route template**, not
+the raw URL, and unknown URLs collapse into `unmatched`, so a scanner hitting random paths cannot
+create unlimited time series. This is covered by a unit test.
+
+### Logs and label choices
+
+The app writes one JSON object per line to stdout. Alloy parses it and keeps the **index labels
+low-cardinality**:
+
+| Field | Stored as | Why |
+|---|---|---|
+| `service`, `container` | label | a handful of values |
+| `level` | label | 5 possible values, and the first thing filtered during an incident |
+| `path`, `method`, `status` | structured metadata | still filterable (`\| path="/"`, `\| status >= 500`) but does not multiply streams; any new route would otherwise add a stream |
+
+### Dashboards (provisioned from `monitoring/grafana/dashboards/`)
+
+- **Application**: request rate by path, error ratio and rate, latency p50/p95/p99, instances up. The
+  error-rate chart sits next to a Loki panel of error logs, and a full-width logs panel has a
+  log-level filter, so a spike can be investigated in one view.
+- **Host**: CPU (by mode), memory, disk usage per mount point, disk I/O, network, load per core.
+- **Containers**: per-container CPU and memory, and memory **relative to the configured limit**.
+
+### Alerts and thresholds
+
+Six rules in `monitoring/prometheus/rules/alerts.yml`, each covered by a `promtool` unit test
+(`monitoring/prometheus/tests/alerts_test.yml`, run in CI):
+
+| Alert | Fires when | `for` | Reasoning |
+|---|---|---|---|
+| AppDown | `up == 0` | 1m | scrapes run every 15s, so 1m is four misses in a row: long enough to ignore a restart, short for a single-instance service |
+| AppHighErrorRate | 5xx above 5% of requests, with at least 0.05 req/s | 5m | the traffic floor stops one failed request out of three from paging; 5m means the problem is sustained |
+| AppHighLatencyP95 | p95 above 500 ms | 10m | the app answers in a few ms, so 500 ms is clearly abnormal; a warning with a longer `for` because latency spikes are often transient |
+| HostDiskUsageHigh | disk above 80% | 15m | disks fill slowly; 15m ignores short-lived temp files and leaves time to react |
+| ContainerMemoryNearLimit | memory working set above 85% of the limit | 5m | the kernel OOM-kills at 100%; 85% leaves time to act and matches the red line on the dashboard |
+| MonitoringTargetDown | Node Exporter or cAdvisor `up == 0` | 2m | if an exporter dies the other alerts go silently blind |
+
+Alerts were exercised for real: stopping the app took `AppDown` through `pending` to `firing`, and a
+fault-injected error spike fired `AppHighErrorRate`. Alertmanager routing is not set up, so alerts
+are visible in Prometheus and Grafana only.
+
+### Network exposure, privileges and hygiene
+
+- Only Grafana is published to the host, and only on `127.0.0.1:3000`. Everything else is on an
+  internal Docker network with no route out (`docker ps` shows no published ports for them).
+- The Grafana admin password comes from `.env` (`GRAFANA_ADMIN_PASSWORD`); compose refuses to start
+  if it is unset. `.env` is git-ignored.
+- **Node Exporter** has `pid: host` and a read-only mount of `/` (to read host process and filesystem
+  data). It has no extra capabilities and a read-only root filesystem. It is not on the host network,
+  so the network panel shows the exporter container's interface, not the host's NICs: a deliberate
+  trade-off, because host networking would publish its port.
+- **cAdvisor** has read-only mounts of `/`, `/var/run`, `/sys`, `/var/lib/docker` and `/dev/disk`
+  (cgroup and Docker data) plus the `/dev/kmsg` device. It is not privileged.
+- **Alloy** mounts the Docker socket read-only to discover containers and tail logs. A read-only
+  mount does not make the Docker API read-only: anything with socket access is effectively root on
+  the host. In production, put a socket proxy in front of it or use a node-level agent.
+
+### Investigating an error spike
+
+1. **Application dashboard:** the *Error ratio* stat turns red and the *Error rate* chart jumps. Note
+   when it started and zoom the time range to it. The *Instances up* stat shows whether the app is
+   alive at all.
+2. **Which endpoint?** *Request rate by path* shows which route carries the traffic, and the logs
+   below carry `path` and `status`.
+3. **What failed?** The *Error logs* panel next to the chart follows the same time range. Each failed
+   request has two lines: a `request completed` line (path, status, duration) and an
+   `Exception in ASGI application` line with the **full traceback**; the cause (file, line,
+   exception) is at the bottom of it.
+4. **Narrow it down in Loki** with Explore, for example
+   `{service="app", level="error"} | path="/debug/error"` or `{service="app"} | status >= 500`.
+5. **Rule out the platform:** is latency also up (p95 panel)? In the **Containers** dashboard, is the
+   app near its memory limit (OOM kills) or CPU-throttled? In the **Host** dashboard, is the machine
+   short of CPU, memory or disk? A restart shows as a dip in *Instances up*.
+6. **Alert:** `AppHighErrorRate` fires once the ratio stays above 5% for 5 minutes.
+
+This was reproduced with the opt-in fault-injection endpoint (see "Trigger a demo error spike").
+
+### Known issue: cAdvisor and Docker 29
+
+On Docker 29 with the containerd image store, cAdvisor v0.49.1 saw no named containers
+(`failed to identify the read-write layer ID` in its logs). This was fixed in later cAdvisor
+releases, so the stack uses v0.55.1.
+
+### Run the alert rule tests
+
+```bash
+docker run --rm --entrypoint promtool -v "$PWD/monitoring/prometheus:/p:ro" \
+  quay.io/prometheus/prometheus:v2.55.1 test rules /p/tests/alerts_test.yml
+```
